@@ -24,6 +24,14 @@ service cloud.firestore {
         && get(memberPath(teamId)).data.role in ['coach', 'manager'];
     }
 
+    function isValidEvent(data) {
+      return data.type in ['match', 'training']
+        && data.startsAt is timestamp
+        && data.venueName is string
+        && data.venueAddress is string
+        && data.createdBy == request.auth.uid;
+    }
+
     match /users/{userId} {
       allow read, create, update: if isSelf(userId);
     }
@@ -55,6 +63,26 @@ service cloud.firestore {
         );
 
         allow update, delete: if canManage(teamId);
+      }
+
+      match /venues/{venueId} {
+        allow read: if isMember(teamId);
+        allow create: if isMember(teamId)
+          && request.resource.data.keys().hasOnly(['name', 'address'])
+          && request.resource.data.name is string
+          && request.resource.data.address is string;
+        allow update, delete: if canManage(teamId);
+      }
+
+      match /events/{eventId} {
+        allow read: if isMember(teamId);
+        allow create: if isMember(teamId)
+          && isValidEvent(request.resource.data);
+        allow update: if isMember(teamId)
+          && isValidEvent(request.resource.data);
+        allow delete: if isMember(teamId) && (
+          resource.data.createdBy == request.auth.uid || canManage(teamId)
+        );
       }
     }
   }
