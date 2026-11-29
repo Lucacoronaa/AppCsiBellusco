@@ -5,6 +5,9 @@ import 'package:squadra_csi/app/app.dart';
 import 'package:squadra_csi/features/auth/data/auth_repository_provider.dart';
 import 'package:squadra_csi/features/auth/domain/app_user.dart';
 import 'package:squadra_csi/features/auth/presentation/login_page.dart';
+import 'package:squadra_csi/features/events/data/event_providers.dart';
+import 'package:squadra_csi/features/events/domain/event_type.dart';
+import 'package:squadra_csi/features/events/domain/team_event.dart';
 import 'package:squadra_csi/features/team/data/team_repository_provider.dart';
 import 'package:squadra_csi/features/team/domain/team.dart';
 import 'package:squadra_csi/features/team/domain/team_member.dart';
@@ -12,7 +15,9 @@ import 'package:squadra_csi/features/team/domain/team_role.dart';
 import 'package:squadra_csi/features/team/presentation/team_setup_page.dart';
 
 import 'helpers/fake_auth_repository.dart';
+import 'helpers/fake_event_repository.dart';
 import 'helpers/fake_team_repository.dart';
+import 'helpers/fake_venue_repository.dart';
 
 const _testUser = AppUser(id: 'test-user', email: 'mario@example.com');
 
@@ -31,6 +36,7 @@ Widget _buildApp({
   AppUser? user,
   Team? team,
   List<TeamMember> members = const [],
+  List<TeamEvent> events = const [],
 }) {
   return ProviderScope(
     overrides: [
@@ -40,6 +46,10 @@ Widget _buildApp({
       teamRepositoryProvider.overrideWithValue(
         FakeTeamRepository(team: team, members: members),
       ),
+      eventRepositoryProvider.overrideWithValue(
+        FakeEventRepository(events: events),
+      ),
+      venueRepositoryProvider.overrideWithValue(FakeVenueRepository()),
     ],
     child: const App(),
   );
@@ -67,6 +77,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Calendario'), findsOneWidget);
+    expect(find.text('Nessun evento in programma'), findsOneWidget);
+  });
+
+  testWidgets('mostra le partite in calendario', (tester) async {
+    final match = TeamEvent(
+      id: 'e1',
+      type: EventType.match,
+      startsAt: DateTime.now().add(const Duration(days: 3)),
+      venueName: 'Comunale',
+      venueAddress: 'Via Roma 1',
+      opponent: 'Usmate',
+    );
+    await tester.pumpWidget(
+      _buildApp(user: _testUser, team: _testTeam, events: [match]),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Partita contro Usmate'), findsOneWidget);
   });
 
   testWidgets('apre il profilo dal calendario', (tester) async {
