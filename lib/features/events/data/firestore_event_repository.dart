@@ -95,6 +95,7 @@ class FirestoreEventRepository implements EventRepository {
       meetingAt: meetingAt?.toDate(),
       venueName: data['venueName'] as String,
       venueAddress: data['venueAddress'] as String,
+      createdBy: data['createdBy'] as String,
       opponent: data['opponent'] as String?,
       isHome: data['isHome'] as bool? ?? true,
       seriesId: data['seriesId'] as String?,

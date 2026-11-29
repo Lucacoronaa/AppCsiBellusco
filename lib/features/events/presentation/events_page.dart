@@ -76,6 +76,8 @@ class _EventTile extends StatelessWidget {
         title: Text(eventTitle(event)),
         subtitle: Text('$when\n$where'),
         isThreeLine: true,
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push('/events/${event.id}'),
       ),
     );
   }

@@ -32,6 +32,18 @@ const _testMembers = [
   TeamMember(userId: 'u2', displayName: 'Luca', role: TeamRole.player),
 ];
 
+TeamEvent _upcomingMatch() {
+  return TeamEvent(
+    id: 'e1',
+    type: EventType.match,
+    startsAt: DateTime.now().add(const Duration(days: 3)),
+    venueName: 'Comunale',
+    venueAddress: 'Via Roma 1',
+    createdBy: 'test-user',
+    opponent: 'Usmate',
+  );
+}
+
 Widget _buildApp({
   AppUser? user,
   Team? team,
@@ -81,20 +93,31 @@ void main() {
   });
 
   testWidgets('mostra le partite in calendario', (tester) async {
-    final match = TeamEvent(
-      id: 'e1',
-      type: EventType.match,
-      startsAt: DateTime.now().add(const Duration(days: 3)),
-      venueName: 'Comunale',
-      venueAddress: 'Via Roma 1',
-      opponent: 'Usmate',
-    );
     await tester.pumpWidget(
-      _buildApp(user: _testUser, team: _testTeam, events: [match]),
+      _buildApp(user: _testUser, team: _testTeam, events: [_upcomingMatch()]),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Partita contro Usmate'), findsOneWidget);
+  });
+
+  testWidgets("apre il dettaglio con l'indirizzo e Maps", (tester) async {
+    await tester.pumpWidget(
+      _buildApp(
+        user: _testUser,
+        team: _testTeam,
+        members: _testMembers,
+        events: [_upcomingMatch()],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Partita contro Usmate'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Via Roma 1'), findsOneWidget);
+    expect(find.text('Apri in Maps'), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
   });
 
   testWidgets('apre il profilo dal calendario', (tester) async {

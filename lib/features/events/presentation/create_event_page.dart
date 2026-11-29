@@ -8,12 +8,15 @@ import 'package:squadra_csi/features/events/domain/event_failure.dart';
 import 'package:squadra_csi/features/events/domain/event_type.dart';
 import 'package:squadra_csi/features/events/domain/event_validators.dart';
 import 'package:squadra_csi/features/events/domain/venue.dart';
+import 'package:squadra_csi/features/events/domain/weekly_series.dart';
 import 'package:squadra_csi/features/events/presentation/add_venue_dialog.dart';
 import 'package:squadra_csi/features/events/presentation/calendar_provider.dart';
 import 'package:squadra_csi/features/events/presentation/event_formatting.dart';
 import 'package:squadra_csi/features/team/presentation/team_providers.dart';
 
 const _meetingOptions = [0, 15, 30, 45, 60];
+
+const _weekdayLabels = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 
 class CreateEventPage extends ConsumerStatefulWidget {
   const CreateEventPage({super.key});
@@ -25,12 +28,15 @@ class CreateEventPage extends ConsumerStatefulWidget {
 class _CreateEventPageState extends ConsumerState<CreateEventPage> {
   final _formKey = GlobalKey<FormState>();
   final _opponentController = TextEditingController();
+  final Set<int> _weekdays = {};
   EventType _type = EventType.match;
   bool _isHome = true;
   DateTime? _date;
   TimeOfDay? _time;
   int _meetingMinutes = 30;
   String? _venueId;
+  bool _repeatWeekly = false;
+  DateTime? _repeatUntil;
   bool _isSaving = false;
   String? _errorMessage;
 
@@ -38,6 +44,30 @@ class _CreateEventPageState extends ConsumerState<CreateEventPage> {
   void dispose() {
     _opponentController.dispose();
     super.dispose();
+  }
+
+  bool get _isSeries => _type == EventType.training && _repeatWeekly;
+
+  DateTime? get _startsAt {
+    final date = _date;
+    final time = _time;
+    if (date == null || time == null) {
+      return null;
+    }
+    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  }
+
+  List<DateTime> _seriesDates() {
+    final start = _startsAt;
+    final until = _repeatUntil;
+    if (!_isSeries || start == null || until == null) {
+      return const [];
+    }
+    return weeklyOccurrences(
+      firstStart: start,
+      weekdays: _weekdays,
+      until: until,
+    );
   }
 
   Future<void> _pickDate() async {
@@ -63,6 +93,23 @@ class _CreateEventPageState extends ConsumerState<CreateEventPage> {
     }
   }
 
+  Future<void> _pickRepeatUntil() async {
+    final start = _date ?? DateUtils.dateOnly(DateTime.now());
+    final current = _repeatUntil;
+    final initial = current != null && !current.isBefore(start)
+        ? current
+        : start.add(const Duration(days: 28));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: start,
+      lastDate: start.add(const Duration(days: 365)),
+    );
+    if (picked != null && mounted) {
+      setState(() => _repeatUntil = picked);
+    }
+  }
+
   Future<void> _addVenue() async {
     final venue = await showDialog<Venue>(
       context: context,
@@ -73,17 +120,36 @@ class _CreateEventPageState extends ConsumerState<CreateEventPage> {
     }
   }
 
+  void _toggleRepeat(bool value) {
+    setState(() {
+      _repeatWeekly = value;
+      final date = _date;
+      if (value && _weekdays.isEmpty && date != null) {
+        _weekdays.add(date.weekday);
+      }
+    });
+  }
+
+  void _toggleWeekday(int day, {required bool selected}) {
+    setState(() {
+      if (selected) {
+        _weekdays.add(day);
+      } else {
+        _weekdays.remove(day);
+      }
+    });
+  }
+
   Future<void> _save() async {
     final isFormValid = _formKey.currentState!.validate();
-    final date = _date;
-    final time = _time;
+    final startsAt = _startsAt;
     final venues = ref.read(venuesProvider).value ?? const <Venue>[];
     final venue = venues.where((v) => v.id == _venueId).firstOrNull;
 
     if (!isFormValid) {
       return;
     }
-    if (date == null || time == null) {
+    if (startsAt == null) {
       setState(() => _errorMessage = 'Scegli data e ora.');
       return;
     }
@@ -100,13 +166,7 @@ class _CreateEventPageState extends ConsumerState<CreateEventPage> {
 
     final draft = EventDraft(
       type: _type,
-      startsAt: DateTime(
-        date.year,
-        date.month,
-        date.day,
-        time.hour,
-        time.minute,
-      ),
+      startsAt: startsAt,
       venue: venue,
       meetingBefore: _meetingMinutes == 0
           ? null
@@ -117,6 +177,21 @@ class _CreateEventPageState extends ConsumerState<CreateEventPage> {
       isHome: _isHome,
     );
 
+    final List<EventDraft> drafts;
+    if (_isSeries) {
+      final dates = _seriesDates();
+      if (dates.isEmpty) {
+        setState(
+          () => _errorMessage =
+              'Scegli i giorni e la data di fine della ripetizione.',
+        );
+        return;
+      }
+      drafts = [for (final date in dates) draft.withStart(date)];
+    } else {
+      drafts = [draft];
+    }
+
     setState(() {
       _isSaving = true;
       _errorMessage = null;
@@ -125,7 +200,7 @@ class _CreateEventPageState extends ConsumerState<CreateEventPage> {
     try {
       await ref
           .read(eventRepositoryProvider)
-          .createEvents(teamId: team.id, createdBy: user.id, drafts: [draft]);
+          .createEvents(teamId: team.id, createdBy: user.id, drafts: drafts);
       if (mounted) {
         context.pop();
       }
@@ -145,6 +220,8 @@ class _CreateEventPageState extends ConsumerState<CreateEventPage> {
     final isMatch = _type == EventType.match;
     final date = _date;
     final time = _time;
+    final repeatUntil = _repeatUntil;
+    final seriesCount = _seriesDates().length;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Nuovo evento')),
@@ -226,6 +303,44 @@ class _CreateEventPageState extends ConsumerState<CreateEventPage> {
               onChanged: (value) =>
                   setState(() => _meetingMinutes = value ?? 0),
             ),
+            if (!isMatch) ...[
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Ripeti ogni settimana'),
+                value: _repeatWeekly,
+                onChanged: _toggleRepeat,
+              ),
+              if (_repeatWeekly) ...[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (
+                      var day = DateTime.monday;
+                      day <= DateTime.sunday;
+                      day++
+                    )
+                      FilterChip(
+                        label: Text(_weekdayLabels[day - 1]),
+                        selected: _weekdays.contains(day),
+                        onSelected: (selected) =>
+                            _toggleWeekday(day, selected: selected),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _pickRepeatUntil,
+                  icon: const Icon(Icons.event_repeat),
+                  label: Text(
+                    repeatUntil == null
+                        ? 'Fino al…'
+                        : 'Fino al ${formatEventDay(repeatUntil)}',
+                  ),
+                ),
+              ],
+            ],
             const SizedBox(height: 24),
             Text('Campo', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
@@ -261,7 +376,11 @@ class _CreateEventPageState extends ConsumerState<CreateEventPage> {
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Salva'),
+                  : Text(
+                      _isSeries && seriesCount > 0
+                          ? 'Salva $seriesCount allenamenti'
+                          : 'Salva',
+                    ),
             ),
           ],
         ),

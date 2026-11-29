@@ -7,6 +7,7 @@ class TeamEvent {
     required this.startsAt,
     required this.venueName,
     required this.venueAddress,
+    required this.createdBy,
     this.meetingAt,
     this.opponent,
     this.isHome = true,
@@ -19,6 +20,7 @@ class TeamEvent {
   final DateTime? meetingAt;
   final String venueName;
   final String venueAddress;
+  final String createdBy;
   final String? opponent;
   final bool isHome;
   final String? seriesId;

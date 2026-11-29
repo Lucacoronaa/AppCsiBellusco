@@ -19,3 +19,9 @@ final teamMembersProvider = StreamProvider<List<TeamMember>>((ref) {
   }
   return ref.watch(teamRepositoryProvider).watchMembers(team.id);
 });
+
+final currentMemberProvider = Provider<TeamMember?>((ref) {
+  final userId = ref.watch(authStateChangesProvider).value?.id;
+  final members = ref.watch(teamMembersProvider).value ?? const [];
+  return members.where((member) => member.userId == userId).firstOrNull;
+});

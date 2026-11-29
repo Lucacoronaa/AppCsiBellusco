@@ -5,6 +5,7 @@ import 'package:squadra_csi/app/startup_page.dart';
 import 'package:squadra_csi/features/auth/presentation/auth_state_provider.dart';
 import 'package:squadra_csi/features/auth/presentation/login_page.dart';
 import 'package:squadra_csi/features/events/presentation/create_event_page.dart';
+import 'package:squadra_csi/features/events/presentation/event_detail_page.dart';
 import 'package:squadra_csi/features/events/presentation/events_page.dart';
 import 'package:squadra_csi/features/profile/presentation/profile_page.dart';
 import 'package:squadra_csi/features/team/presentation/roster_page.dart';
@@ -52,6 +53,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/events/new',
         builder: (context, state) => const CreateEventPage(),
+      ),
+      GoRoute(
+        path: '/events/:eventId',
+        builder: (context, state) =>
+            EventDetailPage(eventId: state.pathParameters['eventId']!),
       ),
       GoRoute(
         path: '/startup',

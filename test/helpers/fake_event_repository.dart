@@ -37,6 +37,7 @@ class FakeEventRepository implements EventRepository {
           meetingAt: draft.meetingAt,
           venueName: draft.venue.name,
           venueAddress: draft.venue.address,
+          createdBy: createdBy,
           opponent: draft.opponent,
           isHome: draft.isHome,
         ),
